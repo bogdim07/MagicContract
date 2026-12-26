@@ -21,8 +21,13 @@ dpkg -s poppler-utils >/dev/null 2>&1 || needed+=(poppler-utils)
 dpkg -s fonts-liberation >/dev/null 2>&1 || needed+=(fonts-liberation)
 if [ "${#needed[@]}" -gt 0 ]; then
     echo "Instalez pachetele lipsă: ${needed[*]}"
-    sudo apt-get update
-    sudo apt-get install -y "${needed[@]}"
+    # Ca root nu e nevoie de sudo, iar într-un container sudo poate lipsi.
+    SUDO=""
+    if [ "$(id -u)" -ne 0 ]; then
+        SUDO="sudo"
+    fi
+    $SUDO apt-get update
+    $SUDO apt-get install -y "${needed[@]}"
 fi
 
 # 2. Construirea și testele. Dacă un test pică, nu se creează pachetul.

@@ -36,19 +36,30 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
-# 1. Dependențele: compilatorul, CMake și Qt 6 cu driverul SQLite. Pe Ubuntu și Debian, cele lipsă
-#    se instalează cu sudo; scriptul cere parola.
+# 1. Dependențele, aceleași ca în README: compilatorul și CMake, Qt 6 cu driverul SQLite, fonturile
+#    folosite de PDF și, pentru teste, pdftotext (din poppler-utils). Pe Ubuntu și Debian, cele lipsă
+#    se instalează cu apt. Dacă nu rulezi ca root, apt se rulează cu sudo.
 if command -v apt-get >/dev/null 2>&1; then
+    SUDO=""
+    if [ "$(id -u)" -ne 0 ]; then
+        SUDO="sudo"
+    fi
     needed=()
+    command -v g++ >/dev/null 2>&1 || needed+=(build-essential)
     command -v cmake >/dev/null 2>&1 || needed+=(cmake)
-    command -v g++ >/dev/null 2>&1 || needed+=(g++)
-    dpkg -s qt6-base-dev >/dev/null 2>&1 || needed+=(qt6-base-dev)
-    dpkg -s libqt6sql6-sqlite >/dev/null 2>&1 || needed+=(libqt6sql6-sqlite)
+    for pkg in qt6-base-dev libqt6sql6-sqlite fonts-liberation fonts-dejavu-core; do
+        dpkg -s "$pkg" >/dev/null 2>&1 || needed+=("$pkg")
+    done
+    if [ "$RUN_TESTS" -eq 1 ]; then
+        dpkg -s poppler-utils >/dev/null 2>&1 || needed+=(poppler-utils)
+    fi
     if [ "${#needed[@]}" -gt 0 ]; then
         echo "Instalez pachetele lipsă: ${needed[*]}"
-        sudo apt-get update
-        sudo apt-get install -y "${needed[@]}"
+        $SUDO apt-get update
+        $SUDO apt-get install -y "${needed[@]}"
     fi
+else
+    echo "Nu găsesc apt-get. Dependențele nu se instalează automat pe acest sistem." >&2
 fi
 
 # 2. Construirea și testele. Dacă ceva pică, scriptul se oprește înainte să instaleze.

@@ -184,20 +184,24 @@ Acest fișier notează, pentru fiecare fază, ce i-am cerut AI-ului, ce a genera
   - `resources/magicontract.rc` și `resources/icons/magicontract.ico`: pictograma executabilului, cu cadre de 16, 32, 48 și 256 px, făcute din PNG-ul existent.
   - `.gitattributes`, `scripts/creeaza-installer.ps1`, `scripts/creeaza-deb.sh`, README-ul și această intrare.
 - **Ce am verificat:**
-  - Windows 11, MSYS2 UCRT64 (GCC 16.2.0, Qt 6.12.1): build curat și 17 din 17 teste CTest, rulate fără MSYS2 în PATH. Scriptul `creeaza-installer.ps1` rulează de la cap la coadă.
-  - Aplicația instalată pornește fără DLL-uri în PATH, răspunde și se închide cu codul 0. Captura de ecran arată biblioteca de clauze încărcată. Pictograma din `.exe` este logo-ul proiectului.
+  - Windows 11, MSYS2 UCRT64 (GCC 16.2.0, Qt 6.12.1): build curat și 17 din 17 teste CTest. Testele primesc folderul Qt din MSYS2 prin `ENVIRONMENT_MODIFICATION`, deci nu depind de PATH-ul utilizatorului. Scriptul `creeaza-installer.ps1` (înlocuit ulterior cu `creeaza-windows.ps1`) a rulat de la cap la coadă.
+  - Prima verificare a aplicației instalate a rulat cu `C:\msys64\ucrt64\bin` în PATH, deci afirmația că pornește fără DLL-uri era falsă. Instalatorul publicat nu avea `libstdc++-6.dll`, `libgcc_s_seh-1.dll` și `libwinpthread-1.dll`. Pictograma din `.exe` este logo-ul proiectului.
   - Instalatorul `MagiContract-1.1.0-win64.exe` (24,7 MB) cere drepturi de administrator, ca orice instalator din Program Files. Nu l-am rulat prin UAC, fiindcă sesiunea nu are drepturi de administrator. Am testat o variantă cu nivel `user`: instalare silențioasă, scurtături în meniul Start, pornire, dezinstalare silențioasă, folder și registru curățate.
   - Ubuntu 26.04 (container Docker, GCC 15.2, Qt 6.10.2 din apt): build și 17 din 17 teste, fără ecran. Pachetul `magicontract_1.1.0_amd64.deb` s-a instalat cu `apt`, care a adus dependențele Qt. Aplicația citește clauzele din `/usr/share/MagiContract/templates` (verificat cu `strace`), pornește și rulează 6 secunde. `desktop-file-validate` trece.
   - Ubuntu 24.04 nu configurează proiectul: are Qt 6.4, iar `qt_add_resources` în forma folosită eșuează.
+- **Corecturi (ce nu mergea la prima încercare):**
+  - Instalatorul publicat și prima arhivă n-aveau cele trei DLL-uri MinGW. Am aflat la testul dezarhivat fără MSYS2 în PATH, unde aplicația ieșea cu codul -1073741515. Acum CMake copiază DLL-urile în `bin`, iar `tests/check_install.cmake` le verifică.
+  - Pictograma nu apărea nici pe Windows, nici pe Ubuntu. Resursele Qt din `magicontract.qrc` nu se înregistrau la rulare, deci `QIcon` rămânea gol. Acum pictogramele se citesc ca fișiere din `share/MagiContract/icons`, iar la rularea din build din `resources/icons`.
+  - `instaleaza.sh` nu instala `poppler-utils` și `fonts-liberation`, deși README le cere. Fără `poppler-utils`, testele PDF se sar. Fără `fonts-liberation`, PDF-ul folosește alt font. Acum scriptul instalează lista din README și folosește `sudo` doar când nu ești root.
 - **Ce am modificat eu (decizii):**
   - MSYS2 UCRT64, nu Visual Studio. Motivul: GCC era deja instalat, iar compilatorul e din aceeași familie ca g++ de pe Ubuntu.
   - Versiunea 1.1.0 este o presupunere, de confirmat la publicare.
-  - Instalatorul merge în `Program Files` și cere administrator.
+  - După publicare, instalatorul NSIS (`Program Files`, cu administrator) a fost scos din release și înlocuit cu arhiva portabilă `MagiContract-1.1.0-win64.zip`, la cererea ta. Executabilul pornește din folderul dezarhivat, fără asistent de instalare și fără drepturi de administrator. Scriptul s-a redenumit în `scripts/creeaza-windows.ps1`.
   - Testul care șterge un fișier deschis nu are sens pe Windows, fiindcă SQLite ține fișierul deschis. Pe Windows se sare.
   - Fișierele `.desktop` și `.sh` au LF în checkout, prin `.gitattributes`. Un `.desktop` cu CRLF nu trece `desktop-file-validate`.
-- **Ce nu s-a verificat:** instalatorul real, cu UAC, prin dublu clic; Debian și alte versiuni de Ubuntu; semnarea digitală (fără ea, Windows afișează avertismentul SmartScreen); biblioteca de clauze vizual pe Linux.
+- **Ce nu s-a verificat:** instalatorul prin clicurile asistentului (instalarea, dezinstalarea, scurtăturile și registrul s-au verificat silențios); Debian și alte versiuni de Ubuntu; semnarea digitală (fără ea, Windows afișează avertismentul SmartScreen); biblioteca de clauze vizual pe Linux.
 - **Ce nu am înțeles încă (de revizuit):** `qt_generate_deploy_app_script` și `ENVIRONMENT_MODIFICATION` din CMake, formatul `.ico` cu cadre PNG, NSIS și CPack, `.gitattributes` cu `text=auto`.
-- **Commit / tag:** branch-ul `feature/windows`, cu commit-urile Fazei 6 (hash-urile se văd cu `git log`). Tag-ul `v1.1` se pune la publicare.
+- **Commit / tag:** commit-urile Fazei 6 de pe `feature/windows` (PR #8, merge `b5dce59`, tag `v1.1`). Arhiva portabilă și corecturile de după ea sunt pe `feature/portabil`. Release-ul `v1.1` mai are instalatorul NSIS vechi, stricat. Beta `v1.1.1` are instalatorul nou, arhiva și `.deb`.
 
 ## Rezumat: cum a fost făcută aplicația cu AI
 

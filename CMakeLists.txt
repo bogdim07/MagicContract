@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(MagiContract VERSION 1.1.0 LANGUAGES CXX)
+project(MagiContract VERSION 1.1.1 LANGUAGES CXX)
 
 # Standardul C++ folosit în tot proiectul.
 set(CMAKE_CXX_STANDARD 17)
@@ -74,14 +74,18 @@ target_link_libraries(magicui PUBLIC magiccore Qt6::Widgets)
 add_executable(MagiContract WIN32 src/main.cpp)
 target_link_libraries(MagiContract PRIVATE magicui)
 target_compile_definitions(MagiContract PRIVATE MAGIC_TEMPLATES_DIR="${MAGIC_TEMPLATES_PATH}")
-# Pictograma aplicației: resources/icons/magicontract.png. Dacă fișierul lipsește, aplicația
-# se construiește fără ea, iar pictograma nu se instalează.
+# Pictograma aplicației: resources/icons/magicontract.png (256 px) și taskbar_icon_32.png (32 px,
+# pentru bara de activități). Dacă magicontract.png lipsește, aplicația se construiește fără
+# pictogramă, iar pictograma nu se instalează.
 set(MAGIC_ICON_FILE "${CMAKE_SOURCE_DIR}/resources/icons/magicontract.png")
+set(MAGIC_TASKBAR_ICON_FILE "${CMAKE_SOURCE_DIR}/resources/icons/taskbar_icon_32.png")
 set(MAGIC_HAS_ICON OFF)
 if(EXISTS "${MAGIC_ICON_FILE}")
+    if(NOT EXISTS "${MAGIC_TASKBAR_ICON_FILE}")
+        message(FATAL_ERROR "Lipsește ${MAGIC_TASKBAR_ICON_FILE}, pictograma de 32 px pentru bara de activități.")
+    endif()
     set(MAGIC_HAS_ICON ON)
-    qt_add_resources(MagiContract magic_resources FILES resources/magicontract.qrc)
-    target_compile_definitions(MagiContract PRIVATE MAGIC_HAS_ICON)
+    target_compile_definitions(MagiContract PRIVATE MAGIC_HAS_ICON MAGIC_ICONS_DIR="${CMAKE_SOURCE_DIR}/resources/icons")
 endif()
 # Pe Windows, pictograma executabilului vine din resources/magicontract.rc (fișierul .ico).
 if(WIN32)
@@ -96,6 +100,10 @@ include(GNUInstallDirs)
 install(TARGETS MagiContract RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY templates/ DESTINATION ${CMAKE_INSTALL_DATADIR}/MagiContract/templates
         FILES_MATCHING PATTERN "*.txt")
+# Pictogramele sunt citite de aplicație ca fișiere, din share/MagiContract/icons.
+if(MAGIC_HAS_ICON)
+    install(FILES "${MAGIC_ICON_FILE}" "${MAGIC_TASKBAR_ICON_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/MagiContract/icons)
+endif()
 if(UNIX AND NOT APPLE)
     install(FILES packaging/magicontract.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
     if(MAGIC_HAS_ICON)
@@ -107,6 +115,19 @@ if(WIN32)
     qt_generate_deploy_app_script(TARGET MagiContract OUTPUT_SCRIPT magic_deploy_script
                                   NO_UNSUPPORTED_PLATFORM_ERROR)
     install(SCRIPT "${magic_deploy_script}")
+endif()
+# Pe MinGW, runtime-ul C++ și firele POSIX sunt DLL-uri separate, pe care Qt nu le aduce.
+# Le copiem lângă aplicație, altfel MagiContract.exe nu pornește pe un Windows fără MSYS2.
+if(WIN32 AND MINGW)
+    get_filename_component(MAGIC_COMPILER_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    file(GLOB MAGIC_RUNTIME_DLLS "${MAGIC_COMPILER_BIN}/libstdc++-6.dll"
+                                 "${MAGIC_COMPILER_BIN}/libgcc_s_seh-1.dll"
+                                 "${MAGIC_COMPILER_BIN}/libwinpthread-1.dll")
+    list(LENGTH MAGIC_RUNTIME_DLLS MAGIC_RUNTIME_COUNT)
+    if(NOT MAGIC_RUNTIME_COUNT EQUAL 3)
+        message(FATAL_ERROR "Nu găsesc cele trei DLL-uri de runtime MinGW lângă ${CMAKE_CXX_COMPILER}.")
+    endif()
+    install(FILES ${MAGIC_RUNTIME_DLLS} DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 # Teste automate. Rulare: cmake --build build && ctest --test-dir build --output-on-failure
@@ -195,8 +216,9 @@ endif()
 set_tests_properties(variablesform mainwindow partypanel pdfexporter variablehighlighter PROPERTIES
     TIMEOUT 30)
 
-# Pachete. Rulare din folderul build: cpack. Pe Windows se creează MagiContract-<versiune>-win64.exe
-# (instalator NSIS). Pe Ubuntu și Debian se creează magicontract_<versiune>_<arhitectură>.deb.
+# Pachete. Rulare din folderul build: cpack. Pe Windows se creează MagiContract-<versiune>-win64.zip,
+# o arhivă portabilă: se dezarhivează și se pornește bin\MagiContract.exe. Instalatorul .exe îl face scripts/creeaza-windows.ps1.
+# Pe Ubuntu și Debian se creează magicontract_<versiune>_<arhitectură>.deb.
 set(CPACK_PACKAGE_NAME "MagiContract")
 set(CPACK_PACKAGE_VENDOR "BogdanM")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Generarea contractelor din clauze reutilizabile")
@@ -204,12 +226,7 @@ set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_INSTALL_DIRECTORY "MagiContract")
 set(CPACK_PACKAGE_EXECUTABLES "MagiContract" "MagiContract")
 if(WIN32)
-    set(CPACK_GENERATOR "NSIS")
-    set(CPACK_NSIS_DISPLAY_NAME "MagiContract")
-    set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\\\MagiContract.exe")
-    set(CPACK_NSIS_MUI_ICON "${CMAKE_SOURCE_DIR}/resources/icons/magicontract.ico")
-    set(CPACK_NSIS_MUI_UNIICON "${CMAKE_SOURCE_DIR}/resources/icons/magicontract.ico")
-    set(CPACK_NSIS_MODIFY_PATH OFF)
+    set(CPACK_GENERATOR "ZIP")
 elseif(UNIX AND NOT APPLE)
     set(CPACK_GENERATOR "DEB")
     set(CPACK_DEBIAN_PACKAGE_MAINTAINER "BogdanM <bogdan.gaming2007@gmail.com>")
